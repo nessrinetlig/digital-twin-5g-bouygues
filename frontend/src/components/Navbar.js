@@ -8,6 +8,7 @@ function Navbar() {
   { path: '/',        label: 'Dashboard' },
   { path: '/carte',   label: 'Carte 2D'  },
   { path: '/carte3d', label: 'Carte 3D'  },
+  { path: '/analyse', label: 'Analyse'  },
 ];
 
   return (

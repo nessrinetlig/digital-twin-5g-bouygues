@@ -116,24 +116,33 @@ function Carte3D() {
         var col   = site.techno === '5G' ? '#ef4444' : '#3b82f6';
         var range = cell.bande && cell.bande.startsWith('NR') ? 800 : 1200;
         var h     = 200;
+      var az     = (cell.azimuth || 0) * Math.PI / 180;
+        var spread = 35 * Math.PI / 180;
+        var rang   = cell.bande && cell.bande.startsWith('NR') ? 0.006 : 0.010;
+        var lon0   = site.longitude;
+        var lat0   = site.latitude;
+        var lon1   = lon0 + rang * Math.sin(az - spread);
+        var lat1   = lat0 + rang * Math.cos(az - spread);
+        var lon2   = lon0 + rang * Math.sin(az + spread);
+        var lat2   = lat0 + rang * Math.cos(az + spread);
+
         viewer.entities.add({
           id: site.numprj + '_sec_' + key + '_' + Math.random(),
-          position: window.Cesium.Cartesian3.fromDegrees(site.longitude, site.latitude, h),
-          cylinder: {
-            length:       h,
-            topRadius:    0,
-            bottomRadius: range * 0.12,
-            material:     window.Cesium.Color.fromCssColorString(col).withAlpha(
-              cell.etat === 'En exploitation' ? 0.5 : 0.15
+          polygon: {
+            hierarchy: new window.Cesium.PolygonHierarchy(
+              window.Cesium.Cartesian3.fromDegreesArray([
+                lon0, lat0,
+                lon1, lat1,
+                lon2, lat2,
+              ])
             ),
+            material: window.Cesium.Color.fromCssColorString(col).withAlpha(
+              cell.etat === 'En exploitation' ? 0.6 : 0.2
+            ),
+            outline:      true,
+            outlineColor: window.Cesium.Color.fromCssColorString(col),
+            heightReference: window.Cesium.HeightReference.CLAMP_TO_GROUND,
           },
-          orientation: window.Cesium.Transforms.headingPitchRollQuaternion(
-            window.Cesium.Cartesian3.fromDegrees(site.longitude, site.latitude, h/2),
-            new window.Cesium.HeadingPitchRoll(
-              window.Cesium.Math.toRadians(cell.azimuth || 0),
-              window.Cesium.Math.toRadians(-50), 0
-            )
-          ),
         });
       });
     });

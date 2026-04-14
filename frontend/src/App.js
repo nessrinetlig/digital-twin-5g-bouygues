@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard';
 import Carte from './pages/Carte';
 import Carte3D from './pages/Carte3D';
 import { SitesProvider } from './context/SitesContext';
+import Analyse from './pages/Analyse';
 import './App.css';
 
 function App() {
@@ -17,6 +18,7 @@ function App() {
             <Route path="/"        element={<Dashboard />} />
             <Route path="/carte"   element={<Carte />}     />
             <Route path="/carte3d" element={<Carte3D />}   />
+            <Route path="/analyse" element={<Analyse />} />
           </Routes>
         </div>
       </SitesProvider>

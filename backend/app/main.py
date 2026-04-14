@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.database import init_db
-from app.routes import sites, cellules, coverage, optimize
-
+from app.routes import sites, cellules, coverage, optimize, population
+from app.routes import sites, cellules, coverage, optimize, population, analyse
 app = FastAPI(
     title="Digital Twin 5G — Bouygues MED",
     description="API de planification et optimisation réseau 5G",
@@ -22,7 +22,8 @@ app.include_router(sites.router)
 app.include_router(cellules.router)
 app.include_router(coverage.router)
 app.include_router(optimize.router)
-
+app.include_router(population.router)
+app.include_router(analyse.router)
 @app.on_event("startup")
 def startup():
     init_db()

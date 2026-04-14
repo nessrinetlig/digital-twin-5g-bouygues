@@ -23,3 +23,7 @@ export const getNonExploites = ()        => API.get('/optimize/non-exploites');
 
 export default API;
 export const getSitesWithCellules = (params) => API.get('/sites/with-cellules', { params });
+// Population
+export const getPopulation    = (params) => API.get('/population/communes', { params });
+export const getAllPopulation  = ()       => API.get('/population/all');
+export const getCouvertureReelle = (numprj) => API.get(`/analyse/couverture-reelle/${numprj}`);
