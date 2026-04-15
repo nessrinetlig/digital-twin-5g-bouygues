@@ -1,10 +1,27 @@
 from fastapi import APIRouter, Query
-from app.core.database import get_connection
 from app.routes.population import load_population, COORDS_COMMUNES
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL
 import math
 import requests
 
 router = APIRouter(prefix="/analyse", tags=["Analyse"])
+
+url = URL.create(
+    drivername="postgresql+pg8000",
+    username="postgres",
+    password="postgres123",
+    host="localhost",
+    port=5432,
+    database="Data_amaris "
+)
+ENGINE = create_engine(url)
+
+def get_pg():
+    return ENGINE.connect()
+
+def fetchall_dict(result):
+    return [dict(row._mapping) for row in result]
 
 FREQ_MAP = {
     'LTE800':  800,  'LTE700':  700,  'IOT800':  800,
@@ -21,8 +38,6 @@ def distance_km(lat1, lon1, lat2, lon2):
 
 def rayon_couverture(freq, h_ant, h_bat_moy, puissance=43, nb_batiments=0):
     h_mobile = 1.5
-
-    # Type de zone selon nb bâtiments
     if nb_batiments > 200:
         env            = 'urbain_dense'
         correction_env = 3.0
@@ -47,7 +62,6 @@ def rayon_couverture(freq, h_ant, h_bat_moy, puissance=43, nb_batiments=0):
     perte_max = puissance - seuil - correction
     exposant  = (perte_max - L_urban) / (44.9 - 6.55*math.log10(max(h_ant,1)))
     rayon_km  = 10 ** (exposant/10)
-
     return max(100, min(int(rayon_km*1000), rayon_max)), env
 
 def get_hauteurs_osm(lat, lon, rayon=500):
@@ -81,14 +95,13 @@ def get_hauteurs_osm(lat, lon, rayon=500):
 
 @router.get("/couverture")
 def get_couverture(departement: str = Query(None)):
-    conn = get_connection()
-    q = "SELECT numprj, longitude, latitude, etat FROM sites_5g WHERE 1=1"
-    params = []
-    if departement:
-        q += " AND departement = ?"
-        params.append(departement)
-    sites5g = conn.execute(q, params).fetchall()
-    conn.close()
+    with get_pg() as conn:
+        q      = "SELECT numprj, longitude, latitude, etat FROM sites_5g WHERE 1=1"
+        params = {}
+        if departement:
+            q += " AND departement = :dept"
+            params['dept'] = departement
+        sites5g = fetchall_dict(conn.execute(text(q), params))
 
     df = load_population()
     if departement:
@@ -160,11 +173,10 @@ def get_top_priorites(departement: str = Query(None), limit: int = Query(10)):
 
 @router.get("/stats-globales")
 def get_stats_globales():
-    conn         = get_connection()
-    nb_sites_4g  = conn.execute("SELECT COUNT(*) FROM sites_4g").fetchone()[0]
-    nb_sites_5g  = conn.execute("SELECT COUNT(*) FROM sites_5g").fetchone()[0]
-    nb_actifs_5g = conn.execute("SELECT COUNT(*) FROM sites_5g WHERE etat='En exploitation'").fetchone()[0]
-    conn.close()
+    with get_pg() as conn:
+        nb_sites_4g  = conn.execute(text("SELECT COUNT(*) FROM sites_4g")).scalar()
+        nb_sites_5g  = conn.execute(text("SELECT COUNT(*) FROM sites_5g")).scalar()
+        nb_actifs_5g = conn.execute(text("SELECT COUNT(*) FROM sites_5g WHERE etat='En exploitation'")).scalar()
 
     df         = load_population()
     pop        = df.groupby('COM').agg(population=('P19_POP','sum')).reset_index()
@@ -226,23 +238,27 @@ def get_batiments(lat: float, lon: float, rayon: int = Query(500)):
 
 @router.get("/couverture-reelle/{numprj}")
 def get_couverture_reelle(numprj: str):
-    conn = get_connection()
-    site = conn.execute("SELECT * FROM sites WHERE numprj = ?", [numprj]).fetchone()
-    if not site:
-        conn.close()
-        return {"error": "Site introuvable"}
-    site  = dict(site)
-    cells = conn.execute("SELECT * FROM cellules WHERE numprj = ?", [numprj]).fetchall()
-    conn.close()
+    with get_pg() as conn:
+        result = fetchall_dict(conn.execute(
+            text("SELECT * FROM sites WHERE numprj = :numprj"),
+            {'numprj': numprj}
+        ))
+        if not result:
+            return {"error": "Site introuvable"}
+        site = result[0]
+
+        cells = fetchall_dict(conn.execute(
+            text("SELECT * FROM cellules WHERE numprj = :numprj"),
+            {'numprj': numprj}
+        ))
 
     h_moy, h_max, nb_bat, _ = get_hauteurs_osm(site['latitude'], site['longitude'])
 
     secteurs = []
-    for cell in cells:
-        c             = dict(cell)
+    for c in cells:
         freq          = FREQ_MAP.get(c.get('bande','LTE1800'), 1800)
-        h_ant         = float(c.get('HMASol') or 20)
-        puiss         = float(c.get('PuissanceMax') or 43)
+        h_ant         = float(c.get('hmasol') or 20)
+        puiss         = float(c.get('puissancemax') or 43)
         rayon, env    = rayon_couverture(freq, h_ant, h_moy, puiss, nb_bat)
         h_recommandee = max(h_ant, h_moy + 5)
 
@@ -255,14 +271,11 @@ def get_couverture_reelle(numprj: str):
             'h_recommandee': round(h_recommandee, 1),
             'rayon_m':       rayon,
             'freq_mhz':      freq,
-            'etat':          c.get('etat'),
             'environnement': env,
         })
 
-    rayon_moy = round(sum([s['rayon_m'] for s in secteurs])/len(secteurs)) if secteurs else 0
-
-    # Environnement dominant
-    envs = [s['environnement'] for s in secteurs]
+    rayon_moy    = round(sum([s['rayon_m'] for s in secteurs])/len(secteurs)) if secteurs else 0
+    envs         = [s['environnement'] for s in secteurs]
     env_dominant = max(set(envs), key=envs.count) if envs else 'inconnu'
 
     return {

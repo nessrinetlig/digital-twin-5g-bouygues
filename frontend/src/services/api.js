@@ -27,3 +27,5 @@ export const getSitesWithCellules = (params) => API.get('/sites/with-cellules', 
 export const getPopulation    = (params) => API.get('/population/communes', { params });
 export const getAllPopulation  = ()       => API.get('/population/all');
 export const getCouvertureReelle = (numprj) => API.get(`/analyse/couverture-reelle/${numprj}`);
+export const getCoverageCarte = (numprj, resolution, lat, lon) => 
+  API.get(`/coverage/carte/${numprj}`, { params: { resolution, lat, lon } });
